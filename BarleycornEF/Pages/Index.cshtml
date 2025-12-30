@@ -1,0 +1,544 @@
+﻿@page "{selection?}/{id:guid?}"
+@model IndexModel
+@{
+    ViewData["Title"] = "Home";
+}
+
+<h1 class="mb-4">Barleycorn Music Manager</h1>
+
+<!-- Horizontal box under the header, styled as a Bootstrap card -->
+<div class="card mb-3" style="background-color: #73baf5; border: 2px solid black;">
+    <div class="card-body fs-4 text-center">
+        @if (User?.Identity?.IsAuthenticated ?? false)
+        {
+            @(Model.TopCardMessage ?? User?.Identity?.Name ?? "")
+        }
+        else
+        {
+            @:Not logged in...
+        }
+    </div>
+    
+    
+</div>
+
+@if (User?.Identity?.IsAuthenticated ?? false)
+{
+    <div class="row g-3">
+        <!-- Left navigation column (visual parity with Spotify page) -->
+        <div class="col-12 col-lg-3">
+            <div class="card h-100" style="background-color: #73baf5; border: 2px solid black;">
+                <div class="card-body">
+                    <h5 class="card-title">Browse</h5>
+                    <div class="list-group" role="tablist" aria-label="Home sections" style="border: 2px solid black;">
+                        <button type="button" class="list-group-item list-group-item-action active" data-selection="Playlists" style="background-color: #fff0f5; color: black; border: 1px solid #73baf5;">Playlists</button>
+                        <button type="button" class="list-group-item list-group-item-action" data-selection="Artists" style="background-color: white; border: 1px solid transparent;">Artists</button>
+                        <button type="button" class="list-group-item list-group-item-action" data-selection="AllReleases" style="background-color: white; border: 1px solid transparent;">All releases</button>
+                        <button type="button" class="list-group-item list-group-item-action" data-selection="Albums" style="background-color: white; border: 1px solid transparent;">&nbsp;&nbsp;Albums</button>
+                        <button type="button" class="list-group-item list-group-item-action" data-selection="Compilations" style="background-color: white; border: 1px solid transparent;">&nbsp;&nbsp;Compilations</button>
+                        <button type="button" class="list-group-item list-group-item-action" data-selection="Singles" style="background-color: white; border: 1px solid transparent;">&nbsp;&nbsp;Singles</button>
+                        <button type="button" class="list-group-item list-group-item-action" data-selection="Tracks" style="background-color: white; border: 1px solid transparent;">Tracks</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-9">
+            <div class="card h-100" style="background-color: #73baf5; border: 2px solid black;">
+                <div class="card-body">
+                    <h5 id="contentTitle" class="card-title">Playlists</h5>
+                    <div id="contentBody" class="card-text">
+                        <div class="text-muted">Loading Playlists...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mt-1">
+        <div class="col-12">
+            <div id="detailsArea" class="card" style="background-color: #73baf5; border: 2px solid black;">
+                <div class="card-body">
+                    <h5 id="detailsTitle" class="card-title">Details</h5>
+                    <div id="detailsBody" class="card-text">
+                        Select a release/track/artist/etc. to see details...
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <!-- Not logged in: single full-width column with the Overview content -->
+    <div class="row g-3">
+        <div class="col-12">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="card-text">
+                        <div class="d-flex flex-column align-items-center my-2 w-100">
+                            <div class="d-grid gap-3 w-100" style="max-width: 340px;">
+                                <form method="post" action="/Login?handler=External" class="mb-0">
+                                    <input type="hidden" name="provider" value="Google" />
+                                    <input type="hidden" name="returnUrl" value="@Url.Page("/Index")" />
+                                    <button type="submit" class="btn btn-google w-100 py-2">Continue with Google</button>
+                                </form>
+                                <form method="post" action="/Login?handler=External" class="mb-0">
+                                    <input type="hidden" name="provider" value="GitHub" />
+                                    <input type="hidden" name="returnUrl" value="@Url.Page("/Index")" />
+                                    <button type="submit" class="btn btn-github w-100 py-2">Continue with GitHub</button>
+                                </form>
+                                <form method="post" action="/Login?handler=External" class="mb-0">
+                                    <input type="hidden" name="provider" value="Microsoft" />
+                                    <input type="hidden" name="returnUrl" value="@Url.Page("/Index")" />
+                                    <button type="submit" class="btn btn-microsoft w-100 py-2">Continue with Microsoft</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+@section Scripts {
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const items = document.querySelectorAll('[data-selection]');
+            const title = document.getElementById('contentTitle');
+            const body = document.getElementById('contentBody');
+            const detailsArea = document.getElementById('detailsArea');
+            const detailsTitle = document.getElementById('detailsTitle');
+            const detailsBody = document.getElementById('detailsBody');
+            const endpointBase = '@Url.Page("/Index", new { selection = (string?)null, id = (Guid?)null })';
+            let currentData = [];
+            let isProcessingPopState = false;
+
+            const initialSelection = '@Model.InitialSelection' || 'Playlists';
+            const initialId = '@Model.InitialId';
+
+            async function loadData(selection, idToSelect = null, pushState = true) {
+                if (!body) return;
+
+                // Sync the left-nav UI and normalize selection name
+                let normalizedSelection = selection;
+                items.forEach(i => {
+                    const dataSel = i.getAttribute('data-selection');
+                    if (dataSel.toLowerCase() === selection.toLowerCase()) {
+                        normalizedSelection = dataSel;
+                        i.classList.add('active');
+                        i.style.backgroundColor = '#fff0f5';
+                        i.style.color = 'black';
+                        i.style.border = '1px solid #73baf5';
+                    } else {
+                        i.classList.remove('active');
+                        i.style.backgroundColor = 'white';
+                        i.style.color = '';
+                        i.style.border = '1px solid transparent';
+                    }
+                });
+                selection = normalizedSelection;
+                title.textContent = selection === 'AllReleases' ? 'All releases' : selection;
+
+                detailsTitle.textContent = 'Select an item to see details...';
+                detailsBody.innerHTML = '';
+
+                const url = `${endpointBase}?handler=${encodeURIComponent(selection)}`;
+                const displaySelection = selection === 'AllReleases' ? 'All releases' : selection;
+                body.innerHTML = `<div class="text-muted" style="background-color: white; border: 2px solid black; border-radius: 0.25rem; padding: 1rem;">Loading ${displaySelection}…</div>`;
+                
+                if (pushState && !isProcessingPopState) {
+                    const path = idToSelect ? `/Index/${selection}/${idToSelect}` : `/Index/${selection}`;
+                    history.pushState({ selection, id: idToSelect }, '', path);
+                }
+
+                try {
+                    const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+                    if (res.status === 401) {
+                        body.innerHTML = '<div class="text-danger" style="background-color: white; border: 2px solid black; border-radius: 0.25rem; padding: 1rem;">You are not authenticated.</div>';
+                        return;
+                    }
+                    if (!res.ok) {
+                        body.innerHTML = `<div class="text-danger" style="background-color: white; border: 2px solid black; border-radius: 0.25rem; padding: 1rem;">Failed to load ${displaySelection}. (${res.status})</div>`;
+                        return;
+                    }
+                    const data = await res.json();
+                    currentData = Array.isArray(data.items) ? data.items : [];
+                    renderData(selection, currentData);
+                    
+                    if (idToSelect) {
+                        const item = currentData.find(i => i.id === idToSelect);
+                        if (item) {
+                            showDetails(selection, item, false); // Don't push state again
+                            
+                            // Highlight the selected item in the list
+                            document.querySelectorAll('.item-selectable').forEach(el => {
+                                const index = el.getAttribute('data-index');
+                                if (currentData[index] && currentData[index].id === idToSelect) {
+                                    el.classList.add('active');
+                                    el.style.backgroundColor = '#fff0f5';
+                                    el.style.color = 'black';
+                                    el.style.border = '1px solid #73baf5';
+                                }
+                            });
+                        }
+                    }
+                } catch (e) {
+                    body.innerHTML = `<div class="text-danger" style="background-color: white; border: 2px solid black; border-radius: 0.25rem; padding: 1rem;">Error loading ${displaySelection}.</div>`;
+                }
+            }
+
+            function renderData(selection, items) {
+                const displaySelection = selection === 'AllReleases' ? 'All releases' : selection;
+                if (items.length === 0) {
+                    body.innerHTML = `<div class="text-muted" style="background-color: white; border: 2px solid black; border-radius: 0.25rem; padding: 1rem;">No ${displaySelection.toLowerCase()} found.</div>`;
+                    return;
+                }
+
+                let html = '<div class="list-group list-group-flush" style="background-color: white; border: 2px solid black; border-radius: 0.25rem; overflow-y: auto; max-height: 60vh;">';
+                
+                if (selection === 'Playlists') {
+                    html += items.map((p, index) => `
+                        <div class="list-group-item list-group-item-action item-selectable d-flex align-items-center" style="background-color: white; cursor: pointer; border: 1px solid transparent;" data-index="${index}">
+                            ${p.images && p.images.length > 0 ? `
+                                <img src="${p.images[0]}" alt="${escapeHtml(p.name)}" style="width: 40px; height: 40px; object-fit: cover; border: 1px solid black; border-radius: 0.25rem; margin-right: 1rem; flex-shrink: 0;">
+                            ` : `
+                                <div style="width: 40px; height: 40px; background-color: #eee; border: 1px solid black; border-radius: 0.25rem; margin-right: 1rem; flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
+                                    <span class="text-muted" style="font-size: 0.5rem;">No Img</span>
+                                </div>
+                            `}
+                            <div class="flex-grow-1 min-width-0">
+                                <div class="d-flex w-100 justify-content-between">
+                                    <h6 class="mb-1 text-truncate">${escapeHtml(p.name)}</h6>
+                                    <small class="text-muted ms-2">${p.trackCount} tracks</small>
+                                </div>
+                                ${p.description ? `<p class="mb-0 small text-truncate text-muted">${escapeHtml(p.description)}</p>` : ''}
+                            </div>
+                        </div>
+                    `).join('');
+                } else if (selection === 'Artists') {
+                    html += items.map((a, index) => `
+                        <div class="list-group-item list-group-item-action item-selectable d-flex align-items-center" style="background-color: white; cursor: pointer; border: 1px solid transparent;" data-index="${index}">
+                            ${a.images && a.images.length > 0 ? `
+                                <img src="${a.images[0]}" alt="${escapeHtml(a.name)}" style="width: 40px; height: 40px; object-fit: cover; border: 1px solid black; border-radius: 0.25rem; margin-right: 1rem; flex-shrink: 0;">
+                            ` : `
+                                <div style="width: 40px; height: 40px; background-color: #eee; border: 1px solid black; border-radius: 0.25rem; margin-right: 1rem; flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
+                                    <span class="text-muted" style="font-size: 0.5rem;">No Img</span>
+                                </div>
+                            `}
+                            <div class="flex-grow-1 min-width-0">
+                                <div class="d-flex w-100 justify-content-between">
+                                    <h6 class="mb-1 text-truncate">${escapeHtml(a.name)}</h6>
+                                    <small class="text-muted ms-2">${a.followerCount} followers</small>
+                                </div>
+                                ${a.genres && a.genres.length > 0 ? `<p class="mb-0 small text-truncate text-muted">${escapeHtml(a.genres.join(', '))}</p>` : ''}
+                            </div>
+                        </div>
+                    `).join('');
+                } else if (selection === 'AllReleases' || selection === 'Albums' || selection === 'Compilations' || selection === 'Singles') {
+                    html += items.map((r, index) => `
+                        <div class="list-group-item list-group-item-action item-selectable d-flex align-items-center" style="background-color: white; cursor: pointer; border: 1px solid transparent;" data-index="${index}">
+                            ${r.images && r.images.length > 0 ? `
+                                <img src="${r.images[0]}" alt="${escapeHtml(r.name)}" style="width: 40px; height: 40px; object-fit: cover; border: 1px solid black; border-radius: 0.25rem; margin-right: 1rem; flex-shrink: 0;">
+                            ` : `
+                                <div style="width: 40px; height: 40px; background-color: #eee; border: 1px solid black; border-radius: 0.25rem; margin-right: 1rem; flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
+                                    <span class="text-muted" style="font-size: 0.5rem;">No Img</span>
+                                </div>
+                            `}
+                            <div class="flex-grow-1 min-width-0">
+                                <div class="d-flex w-100 justify-content-between">
+                                    <h6 class="mb-1 text-truncate">${escapeHtml(r.name)}${r.artists && r.artists.length > 0 ? ` - ${escapeHtml(r.artists.map(a => a.name).join(', '))}` : ''}</h6>
+                                    <small class="text-muted ms-2">${r.releaseYear}</small>
+                                </div>
+                                <p class="mb-0 small text-truncate text-muted">${escapeHtml(r.label)}</p>
+                            </div>
+                        </div>
+                    `).join('');
+                } else if (selection === 'Tracks') {
+                    html += items.map((t, index) => `
+                        <div class="list-group-item list-group-item-action item-selectable d-flex align-items-center" style="background-color: white; cursor: pointer; border: 1px solid transparent;" data-index="${index}">
+                            ${t.images && t.images.length > 0 ? `
+                                <img src="${t.images[0]}" alt="${escapeHtml(t.name)}" style="width: 40px; height: 40px; object-fit: cover; border: 1px solid black; border-radius: 0.25rem; margin-right: 1rem; flex-shrink: 0;">
+                            ` : `
+                                <div style="width: 40px; height: 40px; background-color: #eee; border: 1px solid black; border-radius: 0.25rem; margin-right: 1rem; flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
+                                    <span class="text-muted" style="font-size: 0.5rem;">No Img</span>
+                                </div>
+                            `}
+                            <div class="flex-grow-1 min-width-0">
+                                <div class="d-flex w-100 justify-content-between">
+                                    <h6 class="mb-1 text-truncate">${escapeHtml(t.name)}</h6>
+                                    <small class="text-muted ms-2">${formatDuration(t.durationMs)}</small>
+                                </div>
+                                <p class="mb-0 small text-truncate text-muted">
+                                    ${escapeHtml(t.artists.map(a => a.name).join(', '))} — ${escapeHtml(t.releaseName)}
+                                </p>
+                            </div>
+                        </div>
+                    `).join('');
+                }
+
+                html += '</div>';
+                body.innerHTML = html;
+
+                // Add event listeners to newly rendered items
+                document.querySelectorAll('.item-selectable').forEach(el => {
+                    el.addEventListener('click', function() {
+                        // Highlight selected item
+                        document.querySelectorAll('.item-selectable').forEach(i => {
+                            i.classList.remove('active');
+                            i.style.backgroundColor = 'white';
+                            i.style.color = '';
+                            i.style.border = '1px solid transparent';
+                        });
+                        this.classList.add('active');
+                        this.style.backgroundColor = '#fff0f5';
+                        this.style.color = 'black';
+                        this.style.border = '1px solid #73baf5';
+
+                        const index = this.getAttribute('data-index');
+                        showDetails(selection, currentData[index]);
+                    });
+                });
+            }
+
+            function showDetails(selection, item, pushState = true) {
+                const typeName = selection === 'AllReleases' || selection === 'Albums' || selection === 'Compilations' || selection === 'Singles' ? 'Release' : selection.slice(0, -1);
+                detailsTitle.textContent = `${typeName}: ${item.name}`;
+                
+                if (pushState && !isProcessingPopState) {
+                    history.pushState({ selection, id: item.id }, '', `/Index/${selection}/${item.id}`);
+                }
+
+                let html = '<div style="background-color: white; border: 2px solid black; border-radius: 0.25rem; padding: 1rem;">';
+                if (selection === 'Playlists') {
+                    html += `
+                        <div class="d-flex flex-column flex-md-row align-items-start gap-3">
+                            ${item.images && item.images.length > 0 ? `
+                                <img src="${item.images[0]}" alt="${escapeHtml(item.name)}" style="width: 200px; height: 200px; object-fit: cover; border: 2px solid black; border-radius: 0.25rem; flex-shrink: 0;">
+                            ` : `
+                                <div style="width: 200px; height: 200px; background-color: #eee; border: 2px solid black; border-radius: 0.25rem; flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
+                                    <span class="text-muted">No Image</span>
+                                </div>
+                            `}
+                            <div>
+                                <p><strong>Name:</strong> ${escapeHtml(item.name)}</p>
+                                <p><strong>Owner:</strong> ${item.ownerName ? escapeHtml(item.ownerName) : 'Unknown'}</p>
+                                <p>
+                                    <strong>Flags:</strong> 
+                                    ${item.public ? '<span class="badge bg-success">Public</span>' : '<span class="badge bg-secondary">Private</span>'}
+                                    ${item.collaborative ? '<span class="badge bg-info text-dark">Collaborative</span>' : ''}
+                                </p>
+                                <p><strong>Tracks:</strong> ${item.trackCount}</p>
+                                <p><strong>Description:</strong> ${item.description ? escapeHtml(item.description) : 'N/A'}</p>
+                                <p><strong>Spotify:</strong> <a href="${item.spotifyUri}" target="_blank">${item.spotifyUri}</a></p>
+                            </div>
+                        </div>
+                        <div class="mt-3">
+                            <p><strong>Tracks:</strong></p>
+                            <div class="small" style="max-height: 40vh; overflow-y: auto; border: 1px solid #ddd; border-radius: 0.25rem; padding: 0.5rem; background-color: #fcfcfc;">
+                                ${item.tracks && item.tracks.length > 0 
+                                    ? item.tracks.map(t => `
+                                        <div style="margin-bottom: 0.25rem; padding-left: 0.5rem;">
+                                            <a href="#" class="track-link" data-track-id="${t.id}">${escapeHtml(t.name)}</a> 
+                                            <span style="color: #666;">(${formatDuration(t.durationMs)})</span>
+                                            <span class="text-muted"> — ${t.artists.map(a => `<a href="#" class="artist-link" data-artist-id="${a.id}">${escapeHtml(a.name)}</a>`).join(', ')}</span>
+                                        </div>
+                                    `).join('')
+                                    : 'No tracks found'}
+                            </div>
+                        </div>
+                    `;
+                } else if (selection === 'Artists') {
+                    html += `
+                        <div class="d-flex flex-column flex-md-row align-items-start gap-3">
+                            ${item.images && item.images.length > 0 ? `
+                                <img src="${item.images[0]}" alt="${escapeHtml(item.name)}" style="width: 200px; height: 200px; object-fit: cover; border: 2px solid black; border-radius: 0.25rem; flex-shrink: 0;">
+                            ` : `
+                                <div style="width: 200px; height: 200px; background-color: #eee; border: 2px solid black; border-radius: 0.25rem; flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
+                                    <span class="text-muted">No Image</span>
+                                </div>
+                            `}
+                            <div>
+                                <p><strong>Name:</strong> ${escapeHtml(item.name)}</p>
+                                <p><strong>Tracks:</strong> ${item.trackCount}</p>
+                                <p><strong>Followers:</strong> ${item.followerCount.toLocaleString()}</p>
+                                <p><strong>Genres:</strong> ${item.genres && item.genres.length > 0 ? escapeHtml(item.genres.join(', ')) : 'N/A'}</p>
+                                <p><strong>Spotify:</strong> <a href="${item.spotifyUri}" target="_blank">${item.spotifyUri}</a></p>
+                                <p><strong>Releases:</strong></p>
+                                <div class="small">
+                                    ${item.releases && item.releases.length > 0 
+                                        ? item.releases.map(r => `<div style="margin-bottom: 0.25rem;"><a href="#" class="release-link" data-release-id="${r.id}">${escapeHtml(r.name)}</a></div>`).join('')
+                                        : 'None found'}
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                } else if (selection === 'AllReleases' || selection === 'Albums' || selection === 'Compilations' || selection === 'Singles') {
+                    html += `
+                        <div class="row g-3">
+                            <div class="col-12 col-md-6">
+                                <div class="p-2 border rounded h-100" style="background-color: #f8f9fa; border: 1px solid black !important;">
+                                    <p><strong>Name:</strong> ${escapeHtml(item.name)}</p>
+                                    <p><strong>Artists:</strong> ${item.artists.map(a => `<a href="#" class="artist-link" data-artist-id="${a.id}">${escapeHtml(a.name)}</a>`).join(', ')}</p>
+                                    <p><strong>Release Year:</strong> ${item.releaseYear}</p>
+                                    <p><strong>Label:</strong> ${escapeHtml(item.label)}</p>
+                                    <p><strong>Type:</strong> ${item.type}</p>
+                                    <p><strong>Popularity:</strong> ${item.popularity}</p>
+                                    <p><strong>Spotify:</strong> <a href="${item.spotifyUri}" target="_blank">${item.spotifyUri}</a></p>
+                                    ${item.isrc ? `<p><strong>ISRC:</strong> ${item.isrc}</p>` : ''}
+                                    ${item.ean ? `<p><strong>EAN:</strong> ${item.ean}</p>` : ''}
+                                    ${item.upc ? `<p><strong>UPC:</strong> ${item.upc}</p>` : ''}
+                                </div>
+                            </div>
+                            <div class="col-12 col-md-6">
+                                <div class="p-2 border rounded h-100 d-flex flex-column align-items-center" style="background-color: #f8f9fa; border: 1px solid black !important;">
+                                    ${item.images && item.images.length > 0 ? `
+                                        <img src="${item.images[0]}" alt="${escapeHtml(item.name)}" style="width: 100%; height: auto; max-height: 400px; object-fit: contain; border: 1px solid black; border-radius: 0.25rem;">
+                                    ` : '<div class="text-muted">No Image Available</div>'}
+                                    <div class="mt-2 w-100">
+                                        ${item.copyrights.map(c => {
+                                            const hasSymbols = /[©℗]|\(C\)|\(P\)/i.test(c.text);
+                                            return `
+                                                <div class="small text-muted text-center" style="margin-bottom: 0.1rem;">
+                                                    ${hasSymbols ? '' : `(${escapeHtml(c.type)}) `}${escapeHtml(c.text)}
+                                                </div>
+                                            `;
+                                        }).join('')}
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-12">
+                                <div class="p-2 border rounded h-100" style="background-color: #f8f9fa; border: 1px solid black !important;">
+                                    <p><strong>Tracks:</strong></p>
+                                    <div class="small">
+                                        ${(function() {
+                                            let trackHtml = '';
+                                            let currentDisc = -1;
+                                            item.tracks.forEach(track => {
+                                                if (track.discNumber !== currentDisc) {
+                                                    currentDisc = track.discNumber;
+                                                    trackHtml += `<div class="mt-2 mb-1"><strong>Disc ${currentDisc}</strong></div>`;
+                                                }
+                                                trackHtml += `
+                                                    <div style="margin-bottom: 0.25rem; padding-left: 0.5rem;">
+                                                        ${track.trackNumber}. <a href="#" class="track-link" data-track-id="${track.id}">${escapeHtml(track.name)}</a> <span style="color: #666;">(${formatDuration(track.durationMs)})</span>
+                                                    </div>
+                                                `;
+                                            });
+                                            return trackHtml;
+                                        })()}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                } else if (selection === 'Tracks') {
+                    html += `
+                        <div class="d-flex flex-column flex-md-row align-items-start gap-3">
+                            ${item.images && item.images.length > 0 ? `
+                                <img src="${item.images[0]}" alt="${escapeHtml(item.name)}" style="width: 200px; height: 200px; object-fit: cover; border: 2px solid black; border-radius: 0.25rem; flex-shrink: 0;">
+                            ` : `
+                                <div style="width: 200px; height: 200px; background-color: #eee; border: 2px solid black; border-radius: 0.25rem; flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
+                                    <span class="text-muted">No Image</span>
+                                </div>
+                            `}
+                            <div>
+                                <p><strong>Name:</strong> ${escapeHtml(item.name)}</p>
+                                <p><strong>Artists:</strong> ${item.artists.map(a => `<a href="#" class="artist-link" data-artist-id="${a.id}">${escapeHtml(a.name)}</a>`).join(', ')}</p>
+                                <p><strong>Album/Release:</strong> <a href="#" class="release-link" data-release-id="${item.releaseId}">${escapeHtml(item.releaseName)}</a></p>
+                                <p><strong>Duration:</strong> ${formatDuration(item.durationMs)}</p>
+                                <p><strong>Disc Number:</strong> ${item.discNumber}</p>
+                                <p><strong>Track Number:</strong> ${item.trackNumber}</p>
+                                <p><strong>Explicit:</strong> ${item.explicit ? '<span class="badge bg-danger">Yes</span>' : 'No'}</p>
+                                <p><strong>Spotify:</strong> <a href="${item.spotifyUri}" target="_blank">${item.spotifyUri}</a></p>
+                                ${item.isrc ? `<p><strong>ISRC:</strong> ${item.isrc}</p>` : ''}
+                                ${item.ean ? `<p><strong>EAN:</strong> ${item.ean}</p>` : ''}
+                                ${item.upc ? `<p><strong>UPC:</strong> ${item.upc}</p>` : ''}
+                            </div>
+                        </div>
+                    `;
+                }
+                html += '</div>';
+                detailsBody.innerHTML = html;
+
+                // Add event listeners for track links
+                detailsBody.querySelectorAll('.track-link').forEach(link => {
+                    link.addEventListener('click', function(e) {
+                        e.preventDefault();
+                        const trackId = this.getAttribute('data-track-id');
+                        loadData('Tracks', trackId);
+                    });
+                });
+
+                // Add event listeners for artist links
+                detailsBody.querySelectorAll('.artist-link').forEach(link => {
+                    link.addEventListener('click', function(e) {
+                        e.preventDefault();
+                        const artistId = this.getAttribute('data-artist-id');
+                        loadData('Artists', artistId);
+                    });
+                });
+
+                // Add event listeners for release links
+                detailsBody.querySelectorAll('.release-link').forEach(link => {
+                    link.addEventListener('click', function(e) {
+                        e.preventDefault();
+                        const releaseId = this.getAttribute('data-release-id');
+                        loadData('AllReleases', releaseId);
+                    });
+                });
+                
+                // Scroll to details area
+                detailsArea.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+
+            function escapeHtml(str) {
+                if (!str) return '';
+                return str.replace(/[&<>"']/g, function (m) {
+                    return {
+                        '&': '&amp;',
+                        '<': '&lt;',
+                        '>': '&gt;',
+                        '"': '&quot;',
+                        "'": '&#39;'
+                    }[m];
+                });
+            }
+
+            function formatDuration(ms) {
+                const minutes = Math.floor(ms / 1000 / 60);
+                const seconds = Math.floor((ms / 1000) % 60);
+                return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+            }
+
+            items.forEach(item => {
+                item.addEventListener('click', function () {
+                    const selection = this.getAttribute('data-selection');
+                    loadData(selection);
+                });
+            });
+
+            window.onpopstate = function(event) {
+                if (event.state && event.state.selection) {
+                    isProcessingPopState = true;
+                    loadData(event.state.selection, event.state.id, false).then(() => {
+                        isProcessingPopState = false;
+                    });
+                } else {
+                    // Back to initial state
+                    isProcessingPopState = true;
+                    loadData('Playlists', null, false).then(() => {
+                        isProcessingPopState = false;
+                    });
+                }
+            };
+
+            // Initial load
+            if (initialSelection) {
+                loadData(initialSelection, initialId || null, false);
+            } else {
+                loadData('Playlists', null, false);
+            }
+        });
+    </script>
+}

@@ -1,0 +1,119 @@
+.spotify-home {
+    background-color: #121212; /* Spotify-like dark */
+    color: #fff;
+    min-height: calc(100vh - 56px); /* leave room for navbar if present */
+}
+
+.spotify-home .browse-sidebar {
+    background-color: #000;
+}
+
+.spotify-home .browse-list .list-group-item {
+    background-color: transparent;
+    color: #bbb;
+    border: 0;
+    border-radius: 6px;
+    margin-bottom: 4px;
+}
+
+.spotify-home .browse-list .list-group-item:hover {
+    color: #fff;
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+.spotify-home .browse-list .list-group-item.active {
+    color: #000;
+    background-color: #fff0f5; /* very pale pink */
+    border-color: #fff0f5;
+}
+
+.spotify-home .content-area {
+    background-color: #121212;
+}
+
+.spotify-home .card {
+    background-color: #181818;
+    border: 0;
+    color: #e0e0e0;
+}
+
+.spotify-home .card .card-title,
+.spotify-home h3 {
+    color: #fff;
+}
+
+.spotify-home .table {
+    --bs-table-bg: transparent;
+    --bs-table-color: #e0e0e0;
+}
+
+.spotify-home .placeholder {
+    background-color: rgba(255,255,255,.15);
+}
+
+/* Brand buttons for signed-out login on Index page */
+.btn-google {
+    color: #fff;
+    background-color: #DB4437; /* Google Red */
+    border-color: #DB4437;
+}
+.btn-google:hover {
+    color: #fff;
+    background-color: #C33D31; /* darker on hover */
+    border-color: #C33D31;
+}
+.btn-google:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 .25rem rgba(219, 68, 55, .35);
+}
+.btn-google:active,
+.btn-google.active,
+.show > .btn-google.dropdown-toggle {
+    color: #fff;
+    background-color: #B3362C; /* active state */
+    border-color: #B3362C;
+}
+
+.btn-github {
+    color: #fff;
+    background-color: #24292f; /* GitHub dark */
+    border-color: #24292f;
+}
+.btn-github:hover {
+    color: #fff;
+    background-color: #1f2328;
+    border-color: #1f2328;
+}
+.btn-github:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 .25rem rgba(36, 41, 47, .35);
+}
+.btn-github:active,
+.btn-github.active,
+.show > .btn-github.dropdown-toggle {
+    color: #fff;
+    background-color: #1b1f24;
+    border-color: #1b1f24;
+}
+
+.btn-microsoft {
+    color: #fff;
+    background-color: #0078d4; /* Microsoft blue */
+    border-color: #0078d4;
+}
+.btn-microsoft:hover {
+    color: #fff;
+    background-color: #106ebe; /* darker on hover */
+    border-color: #106ebe;
+}
+.btn-microsoft:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 .25rem rgba(0, 120, 212, .35);
+}
+.btn-microsoft:active,
+.btn-microsoft.active,
+.show > .btn-microsoft.dropdown-toggle {
+    color: #fff;
+    background-color: #0e5fa5;
+    border-color: #0e5fa5;
+}

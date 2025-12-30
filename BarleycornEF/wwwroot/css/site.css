@@ -1,0 +1,63 @@
+html {
+  font-size: 14px;
+}
+
+@media (min-width: 768px) {
+  html {
+    font-size: 16px;
+  }
+}
+
+.btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
+  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
+}
+
+html {
+  position: relative;
+  min-height: 100%;
+}
+
+body {
+  margin-bottom: 60px;
+}
+
+.form-floating > .form-control-plaintext::placeholder, .form-floating > .form-control::placeholder {
+  color: var(--bs-secondary-color);
+  text-align: end;
+}
+
+.form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
+  text-align: start;
+}
+
+/* Navbar: keep "Disconnect from …" button text the same red as the outline */
+.navbar .btn-outline-danger.text-danger {
+  color: var(--bs-danger) !important;
+  border-color: var(--bs-danger);
+}
+
+.navbar .btn-outline-danger.text-danger:hover,
+.navbar .btn-outline-danger.text-danger:focus {
+  color: var(--bs-danger) !important;
+  background-color: transparent !important;
+  border-color: var(--bs-danger);
+}
+
+/* Navbar: vertically center greeting and controls via CSS (Chrome-safe) */
+.navbar .navbar-nav .nav-item {
+  display: flex;
+  align-items: center;
+}
+
+.navbar .navbar-text {
+  display: flex;
+  align-items: center;
+  padding-top: 0;
+  padding-bottom: 0;
+  margin-bottom: 0;
+}
+
+/* Center main page headers globally */
+h1.mb-4 {
+  text-align: center;
+}

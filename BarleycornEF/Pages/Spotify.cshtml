@@ -1,0 +1,249 @@
+@page
+@model Barleycorn.Pages.SpotifyModel
+@{
+    ViewData["Title"] = "Spotify";
+}
+
+<h1 class="mb-4">Barleycorn - Spotify Exchange</h1>
+
+@if (!(Model.IsSpotifyAuthenticated))
+{
+    <div class="text-center my-4">
+        <a class="btn btn-primary" asp-page-handler="Login">Log in with Spotify</a>
+    </div>
+}
+else
+{
+    <!-- User info header above the two columns -->
+    <div class="alert alert-info d-flex align-items-center justify-content-between" role="alert">
+        <div class="me-3 overflow-auto">
+            <strong>@(Model.SpotifyName ?? "Spotify user")</strong>
+            @if (!string.IsNullOrWhiteSpace(Model.SpotifyEmail))
+            {
+                <span class="text-muted">(@Model.SpotifyEmail)</span>
+            }
+            <span class="ms-2">is logged in with Spotify</span>
+        </div>
+        <form method="post" class="m-0">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="btn btn-outline-danger btn-sm" asp-page-handler="Logout">Logout</button>
+        </form>
+    </div>
+
+    <!-- Hidden antiforgery form for AJAX POSTs (used by Import action) -->
+    <form id="af-form" method="post" class="d-none">@Html.AntiForgeryToken()</form>
+
+    <!-- Two-column layout: left ~25%, right remaining width -->
+    <div class="row g-3">
+        <div class="col-12 col-lg-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h5 class="card-title">Browse</h5>
+                    <div class="list-group" role="tablist" aria-label="Spotify sections">
+                        <button type="button" class="list-group-item list-group-item-action" data-selection="Playlists">Playlists</button>
+                        <button type="button" class="list-group-item list-group-item-action" data-selection="Albums">Albums</button>
+                        <button type="button" class="list-group-item list-group-item-action" data-selection="Liked Songs">Liked Songs</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-lg-9">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h5 id="spotifyContentTitle" class="card-title">Playlists</h5>
+                    <div id="spotifyContentBody" class="card-text">
+                        <div class="text-muted">Select a section to load data.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const items = document.querySelectorAll('[data-selection]');
+            const title = document.getElementById('spotifyContentTitle');
+            const body = document.getElementById('spotifyContentBody');
+            const endpointBase = '@Url.Page("/Spotify")';
+            // Read antiforgery token emitted by hidden form
+            const afInput = document.querySelector('#af-form input[name="__RequestVerificationToken"]');
+            const antiForgeryToken = afInput ? afInput.value : null;
+
+            async function loadData(selection) {
+                if (!body) return;
+                const handler = selection === 'Liked Songs' ? 'LikedSongs' : selection; // maps to handler names
+                const url = `${endpointBase}?handler=${encodeURIComponent(handler)}`;
+                body.innerHTML = `<div class="text-muted">Loading ${selection}…</div>`;
+                try {
+                    const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+                    if (res.status === 401) {
+                        body.innerHTML = '<div class="text-danger">You are not authenticated with Spotify.</div>';
+                        return;
+                    }
+                    if (!res.ok) {
+                        body.innerHTML = `<div class="text-danger">Failed to load ${selection}. (${res.status})</div>`;
+                        return;
+                    }
+                    const data = await res.json();
+                    renderData(selection, data);
+                } catch (e) {
+                    body.innerHTML = `<div class="text-danger">Error loading ${selection}.</div>`;
+                }
+            }
+
+            function renderData(selection, data) {
+                const items = Array.isArray(data.items) ? data.items : [];
+                const header = `
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <div class="text-muted">${items.length} item${items.length === 1 ? '' : 's'}</div>
+                        <span class="badge bg-secondary text-wrap">${data.type ?? 'data'}</span>
+                    </div>`;
+
+                if (data.type === 'playlists') {
+                    if (items.length === 0) {
+                        body.innerHTML = header + '<div class="text-muted">No playlists found.</div>';
+                        return;
+                    }
+                    const list = items.map(p => playlistRow(p)).join('');
+                    body.innerHTML = header + `
+                        <div class="list-group">
+                            ${list}
+                        </div>`;
+                    
+                    // Add click handler for highlighting rows in Spotify page too
+                    document.querySelectorAll('#spotifyContentBody .list-group-item').forEach(el => {
+                        el.addEventListener('click', function() {
+                            document.querySelectorAll('#spotifyContentBody .list-group-item').forEach(i => {
+                                i.classList.remove('active');
+                                i.style.backgroundColor = '';
+                                i.style.color = '';
+                            });
+                            this.classList.add('active');
+                            this.style.backgroundColor = '#fff0f5';
+                            this.style.color = 'black';
+                        });
+                    });
+                    return;
+                }
+
+                // Fallback for not-yet-implemented types
+                body.innerHTML = header + `<div class="alert alert-secondary py-2 mb-0">Rendering for ${selection} is not implemented yet.</div>`;
+            }
+
+            function badge(text, cls = 'secondary') {
+                return `<span class="badge bg-${cls} ms-2">${text}</span>`;
+            }
+
+            function escapeHtml(str) {
+                return String(str ?? '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[s]));
+            }
+
+            function playlistRow(p) {
+                const name = escapeHtml(p.name);
+                const owner = p.ownerId ? ` <small class="text-muted">by ${escapeHtml(p.ownerId)}</small>` : '';
+                const trackCount = Number.isFinite(p.trackCount) ? p.trackCount : null;
+                const trackLabel = trackCount === 1 ? 'track' : 'tracks';
+                const trackInfo = trackCount !== null ? ` <small class="text-muted">(${trackCount} ${trackLabel})</small>` : '';
+                const flags = `
+                    ${p.public ? badge('Public','primary') : badge('Private','dark')}
+                    ${p.collaborative ? badge('Collaborative','info') : ''}`;
+                // Use SpotifyUri for the clickable link on the playlist name, open in new tab
+                const spotifyUri = p.spotifyUri ?? null;
+                // Import control styled like a badge and placed inline to the left of the Public/Private flag
+                const importBadge = `
+                    <a href="#" class="badge bg-primary ms-2 text-decoration-none" role="button"
+                       data-action="import" data-id="${escapeHtml(p.id)}" data-name="${name}" title="Import playlist">Import</a>`;
+                return `
+                    <div class="list-group-item list-group-item-action position-relative">
+                        <div class="d-flex w-100 justify-content-between align-items-start">
+                            <div class="me-2">
+                                <h6 class="mb-1">${spotifyUri ? `<a href="${escapeHtml(spotifyUri)}" target="_blank" rel="noopener">${name}</a>` : name}${trackInfo}${owner}</h6>
+                                ${p.description ? `<div class="small text-muted mt-1">${escapeHtml(p.description)}</div>` : ''}
+                            </div>
+                            <div class="text-end">
+                                <div>${importBadge}${flags}</div>
+                            </div>
+                        </div>
+                    </div>`;
+            }
+
+            function setActive(name) {
+                if (title) title.textContent = name;
+                items.forEach(it => {
+                    if (it.getAttribute('data-selection') === name) {
+                        it.classList.add('active');
+                        it.setAttribute('aria-current', 'true');
+                        it.style.backgroundColor = '#fff0f5';
+                        it.style.color = 'black';
+                    } else {
+                        it.classList.remove('active');
+                        it.removeAttribute('aria-current');
+                        it.style.backgroundColor = '';
+                        it.style.color = '';
+                    }
+                });
+            }
+
+            items.forEach(it => it.addEventListener('click', function () {
+                const sel = this.getAttribute('data-selection');
+                setActive(sel);
+                loadData(sel);
+            }));
+
+            // Default selection
+            setActive('Playlists');
+            loadData('Playlists');
+
+            // Event delegation for Import buttons
+            if (body) {
+                body.addEventListener('click', async function (e) {
+                    const target = e.target;
+                    if (target && target.matches('[data-action="import"]')) {
+                        e.preventDefault();
+                        const btn = target;
+                        const playlistId = btn.getAttribute('data-id');
+                        const playlistName = btn.getAttribute('data-name') || 'Playlist';
+                        if (!playlistId) {
+                            alert('Error importing playlist.');
+                            return;
+                        }
+                        // Provide temporary feedback for links/badges as well as buttons
+                        const originalText = btn.textContent;
+                        btn.textContent = 'Importing…';
+                        btn.classList.add('disabled');
+                        try {
+                            const form = new URLSearchParams();
+                            form.set('playlistId', playlistId);
+                            const res = await fetch(`${endpointBase}?handler=ImportPlaylist`, {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/x-www-form-urlencoded',
+                                    // ASP.NET Core default antiforgery header name
+                                    'RequestVerificationToken': antiForgeryToken || ''
+                                },
+                                body: form
+                            });
+                            if (!res.ok) {
+                                alert('Error importing playlist.');
+                            } else {
+                                const data = await res.json().catch(() => ({ success: false }));
+                                if (data && data.success) {
+                                    alert(`Playlist "${playlistName}" successfully imported.`);
+                                } else {
+                                    alert('Error importing playlist.');
+                                }
+                            }
+                        } catch {
+                            alert('Error importing playlist.');
+                        } finally {
+                            btn.textContent = originalText;
+                            btn.classList.remove('disabled');
+                        }
+                    }
+                });
+            }
+        });
+    </script>
+}
